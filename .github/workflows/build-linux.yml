@@ -85,7 +85,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload test packages
-        if: ${{ !inputs.upload_to_release }}
+        if: ${{ always() && !inputs.upload_to_release }}
         uses: actions/upload-artifact@v4
         with:
           name: p2pp-linux
