@@ -48,3 +48,22 @@ Donations may be tax-deductible in some jurisdictions. Please consult your tax a
 
 
 
+
+### Experimental binary G-code (Palette 2 accessory mode)
+
+P2PP accepts PrusaSlicer binary G-code (.bgcode/.bgc) in Palette 2 accessory
+mode, including the temporary file supplied by the slicer. Install the
+[official libbgcode CLI](https://github.com/prusa3d/libbgcode) (`bgcode` on
+PATH), or set `P2PP_BGCODE` to the converter's executable path. Ordinary
+ASCII G-code needs no converter.
+
+Use PrusaSlicer with the usual P2PP layer-change comments and keep comments
+enabled. Set the output filename to end in `.bgcode`. P2PP decodes the input,
+runs the existing post-processing pipeline, and re-encodes the result while
+preserving comments. The matching .maf is saved next to the final export
+when PrusaSlicer supplies its output path. Always transfer the processed
+BGCode and its matching MAF together. Other Palette modes are not yet
+supported for binary input; use ASCII for them.
+
+For standalone use: `p2pp --cli input.bgcode output.bgcode`.
+An explicit `.gcode` output instead produces processed text G-code.

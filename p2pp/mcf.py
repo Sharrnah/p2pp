@@ -11,6 +11,7 @@ import os
 import sys
 import time
 import p2pp.gcode as gcode
+from p2pp.bgcode_io import is_bgcode, read_gcode_lines, output_stream
 try:
     import p2pp.gui as gui
 except (ImportError, ModuleNotFoundError):
@@ -1063,9 +1064,9 @@ def p2pp_process_file(input_file, output_file):
 
     except KeyError:
         maffile = output_file
-        basename = os.path.basename(input_file)
+        basename = os.path.basename(output_file)
         mybasename = basename
-        pathname = os.path.dirname(input_file)
+        pathname = os.path.dirname(output_file)
 
     # SLIC3R_PP_HOST holds the export target type ("File", "PrusaLink", "OctoPrint", ...),
     # never the output file name; it may also be missing entirely. The Palette 3
@@ -1085,23 +1086,47 @@ def p2pp_process_file(input_file, output_file):
 
     gui.app.sync()
 
-    # Read the input file
+    # Read the input file; inspect magic because slicer temp names vary.
+    binary_input = is_bgcode(input_file)
+    binary_output = binary_input and (
+        os.path.abspath(output_file) == os.path.abspath(input_file)
+        or output_file.lower().endswith((".bgcode", ".bgc"))
+    )
+    if binary_input:
+        if host not in (None, "File"):
+            raise RuntimeError("BGCode accessory mode currently supports file exports only.")
+        final_name = os.environ.get("SLIC3R_PP_OUTPUT_NAME", output_file)
+        if os.environ.get("SLIC3R_PP_OUTPUT_NAME") and binary_output and not final_name.lower().endswith((".bgcode", ".bgc")):
+            raise RuntimeError("Use a .bgcode output filename for binary G-code.")
+        if not binary_output and not output_file.lower().endswith(".gcode"):
+            raise RuntimeError("Use .bgcode or .gcode for an explicit output filename.")
     try:
-        opf = open(input_file, encoding='utf-8')
         gui.create_logitem("Reading File " + input_file)
+        if binary_input:
+            gui.create_logitem("Decoding binary G-code")
         gui.progress_string(1)
-        v.input_gcode = opf.readlines()
-        opf.close()
-        v.input_gcode = [item.strip() for item in v.input_gcode]
+        v.input_gcode = [item.strip() for item in read_gcode_lines(
+            input_file, binary=binary_input
+        )]
 
     except (IOError, MemoryError):
         gui.log_warning("Error Reading: '{}'".format(input_file))
+        if binary_input:
+            raise
         return
 
     gui.create_logitem("Analyzing Prusa Slicer Configuration")
     gui.progress_string(2)
 
     parse_config_parameters()  # Parse the Prusa Slicer  and P2PP Config Parameters
+
+    # Palette 3 connected output is an MCFX archive, not printable BGCode.
+    # Limit the first implementation to the tested Palette 2 accessory path.
+    if binary_input and (v.palette3 or v.palette_plus or not v.accessory_mode):
+        raise RuntimeError(
+            "Experimental BGCode support requires Palette 2 accessory mode. "
+            "Disable binary G-code for other Palette modes."
+        )
 
     # Palette 3 output-name checks: only valid after config parsing, since that
     # is what sets v.palette3 (issue #77).
@@ -1112,7 +1137,7 @@ def p2pp_process_file(input_file, output_file):
     # Write the unprocessed file
     if v.save_unprocessed:
         pre, ext = os.path.splitext(input_file)
-        of = pre + "_unprocessed" + ext
+        of = pre + "_unprocessed" + (".gcode" if binary_input else ext)
         gui.create_logitem("Saving unpocessed code to: " + of)
         opf = open(of, "wb")
         for line in v.input_gcode:
@@ -1125,6 +1150,8 @@ def p2pp_process_file(input_file, output_file):
     parse_gcode_first_pass()
 
     if config_checks() == -1:
+        if binary_input:
+            raise RuntimeError("P2PP configuration checks failed; BGCode was not modified.")
         return
 
     gui.create_logitem("Gcode Analysis ... Pass 2")
@@ -1141,33 +1168,37 @@ def p2pp_process_file(input_file, output_file):
     path, _ = os.path.split(output_file)
 
     if v.palette3 and not v.accessory_mode:
-        opf = open(os.path.join(path, "print.gcode"), "wb")
+        gcode_output = os.path.join(path, "print.gcode")
         gui.create_logitem("Generating MCFX file: " + output_file)
     else:
-        opf = open(output_file, "wb")
+        gcode_output = output_file
         gui.create_logitem("Generating GCODE file: (temp location, PS will move) " + output_file)
+        if binary_output:
+            gui.create_logitem("Encoding binary G-code after processing")
 
-    if not v.accessory_mode and not v.palette3:
-        for line in header:
-            opf.write(line.encode('utf8'))
-        opf.write(
-            ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
-        if v.generate_M0:
-            header.append("M0\n")
-        opf.write("T0\n".encode('utf8'))
-    else:
-        opf.write(
-            ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
+    with output_stream(gcode_output, binary=binary_output) as opf:
+        if not v.accessory_mode and not v.palette3:
+            for line in header:
+                opf.write(line.encode('utf8'))
+            opf.write(
+                ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
+            if v.generate_M0:
+                header.append("M0\n")
+            opf.write("T0\n".encode('utf8'))
+        else:
+            opf.write(
+                ("\n\n;--------- THIS CODE HAS BEEN PROCESSED BY P2PP v{} --- \n\n".format(version.Version)).encode('utf8'))
 
-    if v.splice_offset == 0:
-        gui.log_warning("SPLICE_OFFSET not defined")
-    for line in v.processed_gcode:
-        try:
-            opf.write(line.encode('utf8'))
-        except IOError:
-            gui.log_warning("Line : {} could not be written to output".format(line))
-        opf.write("\n".encode('utf8'))
-    opf.close()
+        if v.splice_offset == 0:
+            gui.log_warning("SPLICE_OFFSET not defined")
+        for line in v.processed_gcode:
+            try:
+                opf.write(line.encode('utf8'))
+            except IOError:
+                if binary_output:
+                    raise
+                gui.log_warning("Line : {} could not be written to output".format(line))
+            opf.write("\n".encode('utf8'))
 
     if v.palette3:
         meta, palette = header_generate_omega_palette3(None)
