@@ -70,3 +70,37 @@ After installation, double click the P2PP program and you will get a screen like
 Note the text in bold red – you will need this for [later](prusa_config.md/#script-configuration) configuration of the actual script.  
 Congratulations, you have completed the first step of the installation!  
 You can move on to the section on [PrusaSlicer configuration](prusa_config.md).
+### Linux packages and command-line post-processing
+
+On Fedora, install the native RPM with `sudo dnf install ./p2pp-*.noarch.rpm`;
+on Debian/Ubuntu install the DEB with `sudo apt install ./p2pp_*.deb`. The
+native packages use your distribution's Python and Qt, rather than a Python
+path from the build runner. For a user-local install, use a Python virtual
+environment or pipx with the provided wheel (Qt's system/XCB/Wayland
+libraries must be present on the host). On an immutable distribution, prefer
+the user-local wheel if installing native packages would require an OS layer.
+
+Start `p2pp` to see the GUI. As PrusaSlicer's post-processing command, use
+`/usr/bin/p2pp --cli` (or the absolute path to the user-local executable).
+The CLI does not load Qt, open windows or block waiting for a button.
+
+For **PrusaSlicer Flatpak**, use the optional host bridge script
+`scripts/prusaslicer-flatpak-p2pp` (also installed in
+`/usr/share/p2pp/prusaslicer-flatpak-p2pp` by native packages):
+
+1. Copy the script to
+   `~/.var/app/com.prusa3d.PrusaSlicer/prusaslicer-flatpak-p2pp` and make it
+   executable. The default host executable is `/usr/bin/p2pp`; edit
+   `P2PP_HOST_EXECUTABLE` in the script for a user-local installation.
+2. The Flatpak must be allowed to use `flatpak-spawn --host`. This is a
+   broad permission that allows the slicer to launch host commands; only
+   grant it if you trust your slicer and post-processing scripts. If needed:
+   `flatpak override --user --talk-name=org.freedesktop.Flatpak com.prusa3d.PrusaSlicer`.
+3. Configure the absolute path to the copied script as the post-processing
+   command, and export to an absolute, host-accessible file path. The bridge
+   stages the slicer's private temporary file in its shared application cache,
+   forwards the final destination to P2PP and copies the result back only on
+   success. This keeps the MAF beside the final G-code export.
+
+The binary mode additionally needs the official libbgcode CLI installed on
+the host. Normal text G-code works without it.

@@ -2,7 +2,7 @@
 Name=P2PP
 Comment=Palette 2 Post Processing tool for Prusa Slicer
 Exec=p2pp
-Icon=/usr/share/icons/icon.ico
+Icon=p2pp
 Terminal=false
 Type=Application
 Categories=Development;Engineering;

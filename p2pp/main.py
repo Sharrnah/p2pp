@@ -19,10 +19,18 @@ def main():
 
     if "--cli" in sys.argv:
         sys.argv.remove("--cli")
-        from p2pp.mcf import p2pp_process_file_cli
-        if len(sys.argv) < 2:
-            print("Usage: P2PP.py --cli input.gcode [output.gcode]")
+        if len(sys.argv) not in (2, 3):
+            print("Usage: p2pp --cli input.gcode|input.bgcode [output.gcode|output.bgcode]",
+                  file=sys.stderr)
             sys.exit(1)
+        # Both the installed console script and P2PP.py must select headless
+        # mode before any P2PP module imports the GUI.
+        os.environ["P2PP_HEADLESS"] = "1"
+        import p2pp
+        from p2pp import headless
+        sys.modules["p2pp.gui"] = headless
+        p2pp.gui = headless
+        from p2pp.mcf import p2pp_process_file_cli
         input_file = sys.argv[1]
         output_file = sys.argv[2] if len(sys.argv) > 2 else None
         try:
@@ -72,10 +80,15 @@ def main():
             if platformD == 'Darwin':
                 gui.create_logitem("<b>open -W -a P2PP.app --args<b>", "red")
 
-            if platformD == 'linux':
-                pathname = os.path.dirname(sys.argv[0])
-                pathname = pathname.replace(" ", "! ")
-                gui.create_logitem("<b>{}/P2PP</b>".format(os.path.dirname(sys.argv[0]).replace(" ", "! ")), "red")
+            if platformD == 'Linux':
+                from html import escape
+                import shlex
+                launcher = os.path.abspath(sys.argv[0])
+                command = [launcher, "--cli"]
+                if launcher.endswith(".py"):
+                    command.insert(0, sys.executable)
+                gui.create_logitem("<b>{}</b>".format(
+                    escape(shlex.join(command))), "red")
 
             if platformD == 'Windows':
                 pathname = os.path.dirname(sys.argv[0])

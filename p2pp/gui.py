@@ -7,11 +7,10 @@ __license__ = 'GPLv3'
 __maintainer__ = 'Tom Van den Eede'
 __email__ = 'P2PP@pandora.be'
 
-from PyQt5 import uic, QtWebEngineWidgets
+from PyQt5 import uic, QtCore
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtGui import QFont
 import traceback
-import image_rc
 import p2pp.variables as v
 import p2pp.colornames as colornames
 import p2pp.uifiles as uifiles
@@ -122,7 +121,7 @@ def create_emptyline():
 
 
 def on_click():
-    sys.exit(0)
+    app.quit()
 
 
 def close_button_enable():
@@ -147,6 +146,8 @@ def log_warning(text):
 
 # SECTION MAIN Routine
 
+# Allow Palette 3 to load QtWebEngine later, only if its web UI is used.
+QApplication.setAttribute(QtCore.Qt.AA_ShareOpenGLContexts)
 app = QApplication([])
 Form, Window = uic.loadUiType(uifiles.find_ui(ui_file))
 window = Window()

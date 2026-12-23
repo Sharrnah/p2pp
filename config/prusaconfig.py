@@ -26,34 +26,37 @@ printer_extend_parameters_semicolon = ["extruder_colour"]
 
 
 def addtopath(path, addition):
-    if sys.platform == 'darwin':
-        return path+"/"+addition
-    else:
-        return path + "\\" + addition
+    return os.path.join(path, addition)
 
 
 def folder(suffix=None):
     if sys.platform == 'darwin':
-        _folder = os.path.expanduser('~/Library/Application Support/PrusaSlicer')
-        if suffix is not None:
-            _folder = _folder + "/" + suffix
+        root = os.path.expanduser('~/Library/Application Support/PrusaSlicer')
+    elif sys.platform.startswith('linux'):
+        root = os.environ.get("P2PP_PRUSASLICER_CONFIG") or os.path.join(
+            os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+            "PrusaSlicer"
+        )
     else:
-        _folder = os.path.expanduser('~\\AppData\\Roaming\\PrusaSlicer')
-        if suffix is not None:
-            _folder = _folder + "\\" + suffix
-
-    return _folder
+        root = os.path.expanduser('~/AppData/Roaming/PrusaSlicer')
+    return os.path.join(root, suffix) if suffix is not None else root
 
 
 def scriptname():
     if sys.platform == 'darwin':
         return "open -W -a P2PP.app --args"
-    else:
-        return "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]).replace(" ", "! "))
+    if sys.platform.startswith('linux'):
+        import shlex
+        launcher = os.path.abspath(sys.argv[0])
+        return shlex.join(([sys.executable] if launcher.endswith(".py") else []) +
+                          [launcher, "--cli"])
+    return "{}\\p2pp.exe".format(os.path.dirname(sys.argv[0]).replace(" ", "! "))
 
 
 def get_configs(type_=None):
     mypath = folder(type_)
+    if not os.path.isdir(mypath):
+        return []
     return [f for f in os.listdir(mypath) if os.path.isfile(os.path.join(mypath, f))]
 
 
@@ -146,7 +149,7 @@ def loadconfig(tpe, inifile, store):
 
 def writeconfig(tpe, inifile, outstore):
 
-    if sys.platform == "darwin":
+    if sys.platform != "win32":
         separator = "\n"
     else:
         separator = "\r\n"
@@ -156,6 +159,7 @@ def writeconfig(tpe, inifile, outstore):
         inifile = inifile[len("(default) - "):]
 
     try:
+        os.makedirs(folder(tpe), exist_ok=True)
         file = addtopath(folder(tpe), inifile + ".ini")
         outputfile = open(file, "wb")
         outputfile.write("# Generated config file [{}]with P2PP Configurator {}".format(inifile, separator).encode('utf8'))

@@ -1150,9 +1150,7 @@ def p2pp_process_file(input_file, output_file):
     parse_gcode_first_pass()
 
     if config_checks() == -1:
-        if binary_input:
-            raise RuntimeError("P2PP configuration checks failed; BGCode was not modified.")
-        return
+        raise RuntimeError("P2PP configuration checks failed; input was not modified.")
 
     gui.create_logitem("Gcode Analysis ... Pass 2")
     parse_gcode_second_pass()

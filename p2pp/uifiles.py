@@ -1,17 +1,22 @@
+"""Locate Qt Designer assets in source, installed and frozen layouts."""
 import os
 import sys
+from pathlib import Path
 
-SYSTEM_UI_DIR = "/usr/share/p2pp"
+SYSTEM_UI_DIR = Path("/usr/share/p2pp")
 
 
 def find_ui(filename):
-    candidates = []
-    argv_dir = os.path.dirname(sys.argv[0])
-    if len(argv_dir) > 0:
-        candidates.append(os.path.join(argv_dir, filename))
-    candidates.append(os.path.join(SYSTEM_UI_DIR, filename))
-    candidates.append(filename)
-    for candidate in candidates:
-        if os.path.exists(candidate):
-            return candidate
-    return filename
+    candidates = [
+        Path(sys.argv[0]).resolve().parent,
+        Path(__file__).resolve().parent.parent,
+        Path(sys.prefix) / "share" / "p2pp",
+        Path(sys.executable).resolve().parent.parent / "Resources",
+        SYSTEM_UI_DIR,
+        Path.cwd(),
+    ]
+    for directory in candidates:
+        candidate = directory / filename
+        if candidate.is_file():
+            return os.fspath(candidate)
+    raise FileNotFoundError(f"P2PP UI asset not found: {filename}")

@@ -8,7 +8,6 @@ __email__ = 'P2PP@pandora.be'
 from PyQt5 import uic
 from PyQt5.QtWidgets import QApplication
 # following imports are needed to run the program.  DO NOT REMOVE
-import image_rc
 import config.qdroptarget
 import config.qmulticombo
 import config.prusaconfig as conf
@@ -36,6 +35,11 @@ def create_logitem(text, color="#000000"):
 
 
 def config_file():
+    if sys.platform.startswith("linux"):
+        directory = os.path.join(os.environ.get("XDG_CONFIG_HOME") or
+                                 os.path.expanduser("~/.config"), "p2pp")
+        os.makedirs(directory, exist_ok=True)
+        return os.path.join(directory, "lastconf.conf")
     cfile = "lastconf.conf"
 
     if sys.platform != 'darwin':

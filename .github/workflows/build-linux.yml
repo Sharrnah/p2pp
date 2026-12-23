@@ -1,0 +1,95 @@
+name: Build and verify Linux packages
+
+on:
+  workflow_call:
+    inputs:
+      upload_to_release:
+        type: boolean
+        default: false
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - master
+    paths:
+      - 'p2pp/**'
+      - 'config/**'
+      - 'tower/**'
+      - 'tests/**'
+      - 'debian/**'
+      - 'rpm/**'
+      - 'scripts/**'
+      - '*.py'
+      - '*.ui'
+      - '*.cfg'
+      - 'MANIFEST.in'
+      - 'requirements-*.txt'
+      - '.github/workflows/build-linux.yml'
+      - '.github/workflows/build-packages.yml'
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native Debian build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debhelper dh-python python3-all python3-setuptools python3-wheel python3-packaging python3-requests python3-requests-toolbelt
+      - name: Run conversion unit tests and create source archive
+        run: |
+          /usr/bin/python3 -m unittest discover -s tests -p test_bgcode_io.py -v
+          /usr/bin/python3 -m unittest discover -s tests -p test_linux_launcher.py -v
+          /usr/bin/python3 setup.py sdist bdist_wheel
+          VERSION=$(/usr/bin/python3 -c 'from version import Version; from packaging.version import Version as V; print(V(Version))')
+          echo "P2PP_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Build native Fedora 44 RPM and install-test in Fedora
+        run: |
+          mkdir -p dist/rpm
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist/rpm:/out" -e P2PP_VERSION fedora:44 bash -euxc '
+            dnf install -y rpm-build python3-devel python3-rpm-macros python3-setuptools
+            mkdir -p /root/rpmbuild/{SOURCES,SPECS}
+            cp /src/dist/p2pp-*.tar.gz /root/rpmbuild/SOURCES/
+            cp /src/rpm/p2pp.spec /root/rpmbuild/SPECS/
+            rpmbuild -ba --define "p2pp_version $P2PP_VERSION" /root/rpmbuild/SPECS/p2pp.spec
+            cp /root/rpmbuild/RPMS/noarch/*.rpm /root/rpmbuild/SRPMS/*.rpm /out/
+            dnf install -y /root/rpmbuild/RPMS/noarch/*.rpm
+            head -1 /usr/bin/p2pp
+            head -1 /usr/bin/p2pp | grep -Eq "^#!/usr/bin/python3([.][0-9]+)?([[:space:]].*)?$"
+            cd /tmp
+            QT_QPA_PLATFORM=offscreen python3 -c "from p2pp import gui; assert not gui.window.windowIcon().isNull(); gui.window.close()"
+            if env -u DISPLAY -u WAYLAND_DISPLAY p2pp --cli; then exit 1; fi
+          '
+      - name: Build and install-test DEB
+        run: |
+          # Build in a clean source release, not with the CI runner's Python.
+          work=$(mktemp -d)
+          mkdir -p "$work/p2pp"
+          tar xf dist/p2pp-"$P2PP_VERSION".tar.gz --strip-components=1 -C "$work/p2pp"
+          cp -a debian "$work/p2pp/"
+          sed -i "1s/(.*)/($P2PP_VERSION)/" "$work/p2pp/debian/changelog"
+          (cd "$work/p2pp" && dpkg-buildpackage -us -uc -b)
+          mkdir -p dist/deb
+          cp "$work"/*.deb dist/deb/
+          sudo apt-get install -y "$PWD"/dist/deb/p2pp_*.deb
+          cd /tmp
+          QT_QPA_PLATFORM=offscreen /usr/bin/python3 -c 'from p2pp import gui; assert not gui.window.windowIcon().isNull(); gui.window.close()'
+          if env -u DISPLAY -u WAYLAND_DISPLAY p2pp --cli; then exit 1; fi
+      - name: Upload to release
+        if: inputs.upload_to_release && startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            dist/rpm/*.rpm
+            dist/deb/*.deb
+            dist/*.whl
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload test packages
+        if: ${{ !inputs.upload_to_release }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: p2pp-linux
+          path: |
+            dist/rpm/*.rpm
+            dist/deb/*.deb
+            dist/*.whl

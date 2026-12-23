@@ -23,7 +23,8 @@ if sys.platform == "darwin":
         shutil.rmtree('dist')
 
     APP = ['P2PP.py']
-    DATA_FILES = ['p2pp.ui', 'p2ppconf.ui', "SendError.ui", "p3browser.ui"]
+    DATA_FILES = ['p2pp.ui', 'p2ppconf.ui', "SendError.ui", "p3browser.ui",
+                  ('icons', ['icons/icon.png'])]
     OPTIONS = {
         'argv_emulation': False,
         "iconfile": "icons/icon.icns",
@@ -68,18 +69,6 @@ if sys.platform == "darwin":
 
 if sys.platform.startswith('linux'):
     from setuptools import setup, find_packages
-    import configparser
-    import os
-
-    # Create a temporary config file with the correct format
-    temp_config = configparser.ConfigParser()
-    temp_config['sdist_dsc'] = {
-        'package': 'p2pp',
-        'maintainer': 'Tom Van den Eede <P2PP@pandora.be>',
-        'build_depends': 'python3-setuptools, python3-all, debhelper (>= 9)',
-        'depends': 'python3-qt5 (>= 5.15.0), python3-qtwebengine5 (>= 5.15.0)'
-    }
-
     setup(
         name="p2pp",
         version=Version,
@@ -87,7 +76,7 @@ if sys.platform.startswith('linux'):
         author=__author__,
         author_email=__email__,
         packages=find_packages(),
-        py_modules=['version', 'image_rc'],
+        py_modules=['version'],
         package_data={
             'p2pp': ['*.ui'],
             '': ['version.py']
@@ -96,20 +85,23 @@ if sys.platform.startswith('linux'):
             'PyQt5>=5.15.0',
             'PyQtWebEngine>=5.15.0',
             'requests>=2.31.0',
+            'requests-toolbelt>=1.0.0',
             'packaging>=23.2'
         ],
         data_files=[
             ('share/applications', ['p2pp.desktop']),
-            ('share/icons/hicolor/128x128/apps', ['icons/icon.ico']),
+            ('share/icons/hicolor/1024x1024/apps', ['icons/p2pp.png']),
+            ('share/p2pp/icons', ['icons/icon.png']),
             ('share/p2pp', [
                 'p2pp.ui', 
                 'p2ppconf.ui', 
                 'SendError.ui', 
-                'p3browser.ui'
+                'p3browser.ui',
+                'scripts/prusaslicer-flatpak-p2pp'
             ])
         ],
         entry_points={
-            'gui_scripts': [
+            'console_scripts': [
                 'p2pp=p2pp:main',
             ],
         }
@@ -120,7 +112,8 @@ if sys.platform == "win32":
     import version
     from cx_Freeze import setup, Executable
 
-    includefiles = ["p2pp.ui", 'p2ppconf.ui', "icons/icon.ico", "SendError.ui", "p3browser.ui"]
+    includefiles = ["p2pp.ui", 'p2ppconf.ui', "icons/icon.ico", "SendError.ui", "p3browser.ui",
+                    ("icons/icon.png", "icons/icon.png")]
     excludes = ["tkinter"]
     includes = ['PyQt5.QtWidgets', 'PyQt5.QtGui', 'PyQt5.Qt', 'PyQt5', 'PyQt5.QtCore', 'PyQt5.QtWebEngineWidgets']
 

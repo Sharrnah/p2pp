@@ -1,0 +1,29 @@
+#!/bin/sh
+# Run INSIDE the PrusaSlicer Flatpak; P2PP and bgcode run on the host.
+set -eu
+if [ "$#" -ne 1 ]; then
+    echo "Usage: prusaslicer-flatpak-p2pp <slicer-temporary-file>" >&2
+    exit 2
+fi
+case "${SLIC3R_PP_OUTPUT_NAME:-}" in
+    /*) ;;
+    *) echo "P2PP requires an absolute final export path (SLIC3R_PP_OUTPUT_NAME)." >&2; exit 2 ;;
+esac
+if [ "${SLIC3R_PP_HOST:-File}" != File ]; then
+    echo "Palette accessory mode requires a local file export." >&2
+    exit 2
+fi
+
+# Flatpak's /tmp is not the host's /tmp. Its application cache is shared
+# with the host at the same path. Do not copy the job back on failure.
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/p2pp"
+mkdir -p "$cache"
+job=$(mktemp -d "$cache/job.XXXXXXXX")
+trap 'rm -rf -- "$job"' EXIT
+trap 'exit 1' HUP INT TERM
+cp -- "$1" "$job/input.pp"
+flatpak-spawn --host \
+    --env=SLIC3R_PP_HOST=File \
+    "--env=SLIC3R_PP_OUTPUT_NAME=$SLIC3R_PP_OUTPUT_NAME" \
+    "${P2PP_HOST_EXECUTABLE:-/usr/bin/p2pp}" --cli "$job/input.pp"
+cp -- "$job/input.pp" "$1"

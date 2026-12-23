@@ -7,23 +7,11 @@ __email__ = 'P2PP@pandora.be'
 
 import sys
 import os
-from requests_toolbelt import MultipartEncoder, MultipartEncoderMonitor
-import requests
-
 import p2pp.variables as v
 import p2pp.gui as gui
 import p2pp.uifiles as uifiles
-if not os.environ.get("P2PP_HEADLESS"):
-    try:
-        from PyQt5 import uic, QtCore
-        from PyQt5.QtGui import QTextCursor, QTransform
-        from PyQt5.QtWebEngineWidgets import QWebEngineView
-    except (ImportError, ModuleNotFoundError):
-        uic = None
-        QtCore = None
-else:
-    uic = None
-    QtCore = None
+
+window = form = webwindow = webform = None
 
 total_bytes = 0
 
@@ -32,6 +20,7 @@ total_bytes = 0
 def callback(monitor):
     pct = min(int(50*monitor.bytes_read / (total_bytes+1))+1, 50)
     newline = "|" + '█'*pct + '-'*(50-pct)+"| {}/{}Kb [{:3}%]".format(int(monitor.bytes_read/1024),int(total_bytes/1024), pct*2)
+    from PyQt5.QtGui import QTextCursor
     cur = gui.form.textBrowser.textCursor()
     gui.form.textBrowser.moveCursor(QTextCursor.End, QTextCursor.MoveAnchor)
     gui.form.textBrowser.moveCursor(QTextCursor.StartOfLine, QTextCursor.MoveAnchor)
@@ -47,6 +36,11 @@ def callback(monitor):
 def uploadfile(localfile, p3file):
 
     global total_bytes
+    from requests_toolbelt import MultipartEncoder, MultipartEncoderMonitor
+    import requests
+    if os.environ.get("P2PP_HEADLESS"):
+        raise RuntimeError("Interactive Palette 3 upload requires GUI mode.")
+    _init_upload_dialog()
     _error = None
 
     v.retry_state = True
@@ -138,7 +132,8 @@ def uploadfile(localfile, p3file):
             </html>     
                 """.format(tgtName)
             try:
-
+                from PyQt5 import QtCore
+                _init_browser()
                 if v.p3_upside_down:
                     webform.webBrowser.setHtml(rotatedpage)
                 else:
@@ -162,12 +157,14 @@ def uploadfile(localfile, p3file):
 def on_clickretry():
     v.retry_state = True
     window.hide()
-    webwindow.hide()
+    if webwindow is not None:
+        webwindow.hide()
     gui.app.quit()
 
 
 def on_clickclose():
-    webwindow.hide()
+    if webwindow is not None:
+        webwindow.hide()
     gui.close_button_enable()
 
 
@@ -175,45 +172,36 @@ def on_clickabort():
     v.retry_state = False
     gui.create_logitem("Upload aborted by user")
     window.hide()
-    webwindow.hide()
+    if webwindow is not None:
+        webwindow.hide()
     gui.app.quit()
 
-# SECTION ERROR WINDOWS
-
-Form, Window = (uic.loadUiType(uifiles.find_ui("SendError.ui")) if uic else (None, None))
-
-if Window is not None:
+# Instantiate the Palette 3 dialogs only when they are actually needed.
+def _init_upload_dialog():
+    global window, form
+    if window is not None:
+        return
+    from PyQt5 import uic, QtCore
+    Form, Window = uic.loadUiType(uifiles.find_ui("SendError.ui"))
     window = Window()
     form = Form()
-
     form.setupUi(window)
     window.setWindowFlag(QtCore.Qt.CustomizeWindowHint, True)
     window.setWindowFlag(QtCore.Qt.WindowCloseButtonHint, False)
     window.setWindowFlag(QtCore.Qt.WindowMinMaxButtonsHint, False)
-
     form.AbortButton.clicked.connect(on_clickabort)
     form.RetryButton.clicked.connect(on_clickretry)
-else:
-    window = None
-    form = None
 
 
-# SECTION BROWSER
-
-WebForm, WebWindow = (uic.loadUiType(uifiles.find_ui("p3browser.ui")) if uic else (None, None))
-
-if WebWindow is not None:
+def _init_browser():
+    global webwindow, webform
+    if webwindow is not None:
+        return
+    from PyQt5 import uic, QtCore
+    WebForm, WebWindow = uic.loadUiType(uifiles.find_ui("p3browser.ui"))
     webwindow = WebWindow()
     webwindow.setWindowFlags(webwindow.windowFlags() | QtCore.Qt.CustomizeWindowHint)
     webwindow.setWindowFlags(webwindow.windowFlags() & ~QtCore.Qt.WindowCloseButtonHint)
     webform = WebForm()
-    webform.webBrowser = QWebEngineView()
     webform.setupUi(webwindow)
-else:
-    webwindow = None
-    webform = None
-
-if webform is not None:
     webform.closeButton.clicked.connect(on_clickclose)
-
-

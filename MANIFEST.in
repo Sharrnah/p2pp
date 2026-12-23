@@ -1,6 +1,8 @@
 include version.py
-include image_rc.py
 include p2pp.desktop
+include icons/icon.png
 include icons/icon.ico
-include p2pp/*.ui
+include p2pp.ui p2ppconf.ui SendError.ui p3browser.ui
 include scripts/*.sh
+include icons/p2pp.png
+include scripts/prusaslicer-flatpak-p2pp
