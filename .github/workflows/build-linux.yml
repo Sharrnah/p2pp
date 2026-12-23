@@ -34,7 +34,8 @@ jobs:
       - name: Install native Debian build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y debhelper dh-python python3-all python3-setuptools python3-wheel python3-packaging python3-requests python3-requests-toolbelt
+          sudo apt-get install -y build-essential debhelper dh-python python3-all python3-setuptools python3-wheel python3-packaging python3-requests python3-requests-toolbelt
+          dpkg-checkbuilddeps
       - name: Run conversion unit tests and create source archive
         run: |
           /usr/bin/python3 -m unittest discover -s tests -p test_bgcode_io.py -v
